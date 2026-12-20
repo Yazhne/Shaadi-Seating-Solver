@@ -1,5 +1,6 @@
 import random
 from django.core.management.base import BaseCommand
+from core.views import apply_zones
 from core.models import Table, Party, Guest, Constraint, Assignment
 
 class Command(BaseCommand):
@@ -8,12 +9,13 @@ class Command(BaseCommand):
         for M in (Assignment, Constraint, Guest, Party, Table): M.objects.all().delete()
         R = random.Random(7)
         for i in range(40):
-            Table.objects.create(name=f'T{i+1}', capacity=12, zone='warm' if i < 10 else 'draughty' if i >= 30 else 'neutral',
-                                 wheelchair_friendly=i % 4 == 0, x=i % 8, y=i // 8)
+            Table.objects.create(name=f'T{i+1}', capacity=12, wheelchair_friendly=i // 8 >= 3,  # accessible tables sit in the rows nearest the entrance
+                                  x=i % 8, y=i // 8)
+        apply_zones()  # cool / neutral / warm from windows, coolers and door
         names = ['Arun', 'Priya', 'Karthik', 'Divya', 'Suresh', 'Meena', 'Ravi', 'Lakshmi', 'Vijay', 'Anita']
         n = 0
-        while n < 396:
-            k = R.choice([2, 3, 4, 5, 6]); p = Party.objects.create(name=f'{R.choice(names)} Family', size=k)
+        while n < 398:
+            k = min(R.choice([2, 3, 4, 5, 6]), 398 - n); p = Party.objects.create(name=f'{R.choice(names)} Family', size=k)
             for j in range(k):
                 gp = j == 0 and R.random() < .25
                 Guest.objects.create(party=p, name=f'{R.choice(names)} {n+1}', age_group='senior' if gp else R.choice(['adult', 'adult', 'child']),

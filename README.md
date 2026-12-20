@@ -9,7 +9,7 @@ A wedding seating planner that keeps grandparents out of the draught, leaves roo
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-4.2%2B-092E20?logo=django&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-3D%20view-000000?logo=three.js&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-12%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-16%20passing-brightgreen)
 ![AWS Ready](https://img.shields.io/badge/AWS-Lambda%20%7C%20Step%20Functions%20%7C%20Amplify-FF9900?logo=amazonaws&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -27,35 +27,35 @@ Big wedding. Many families. Many tables. Humans do the seating by hand, so aunti
 ## ✨ Features
 | | |
 |---|---|
-| 📝 **Booking page** | Families RSVP with each guest's age group, grandparent, wheelchair and "keep away from X". Late RSVPs are flagged automatically. |
-| 🗺️ **Admin dashboard** | Live seating map, stats, warnings, table setup, constraint rules. |
+| 📝 **Booking page** | Families RSVP with age groups, grandparents, wheelchair users, zone preferences and whole-family "keep away" choices. |
+| ✅ **Table decisions** | Guests can accept a proposed table or request another fitting option. Accepted families are pinned by the solver. |
+| 🗺️ **Admin dashboard** | Live seating map, stats, warnings, table setup, guest rules, search and a waiting list. |
 | ▶️ **One-click solver** | Greedy placement + local-search optimisation. 400 guests in under a second. |
-| ⏰ **Late-RSVP mode** | Seats newcomers while **existing guests don't move**. Reshuffles only if truly stuck. |
+| ⏰ **Late-RSVP mode** | Seats newcomers while existing guests stay put. It moves only the fewest guests needed, then falls back to a full reshuffle only if more people can be seated. |
 | 🖱️ **Drag & drop + 🔒 lock** | Move guests by hand and pin them so the solver never touches them. |
-| 🎥 **3D drone view** | Three.js hall that orbits over live data. Great for demos. |
-| 🧪 **Tested solver** | 12 unit tests covering every hard and soft rule. |
-
-## 📸 Screenshots
-| Booking | Admin map | 3D view |
-|---|---|---|
-| ![booking](docs/screenshots/booking.png) | ![admin](docs/screenshots/admin.png) | ![3d](docs/screenshots/3d.png) |
+| 🌡️ **Layout-aware zones** | Cool, neutral and warm zones are calculated from the hall layout, rather than typed in manually. |
+| 🎥 **3D venue view** | Three.js drone, top and free-look modes show live assignments, table details and a walking route for a family. |
+| 🧪 **Tested solver** | 16 unit tests cover hard rules, soft preferences, locking and late-RSVP repairs. |
 
 ## 🧩 How the solver thinks
 **Hard rules (never broken)**
 - A table never overflows.
 - "Keep apart" pairs never share a table.
 - Wheelchair guests go only to accessible tables, and each counts as **2 seats**.
+- A family-level "keep away" choice becomes a separate rule for every guest pair.
 
 **Soft rules (scored)**
 - Families sit together (+2 per pair).
-- Grandparents avoid draughty tables (−10).
+- Grandparents avoid cool/draughty tables (−10).
 - Warm tables go to elders first, then early RSVPs.
 - "Sit together" requests are honoured (+5).
+- Families can prefer a warm, neutral or cool table.
 
 **Algorithm**
 1. **Greedy:** order parties by elders → early RSVP, then put each guest on the best-scoring valid table.
 2. **Local search:** swap random pairs of guests and keep a swap only if the total score improves and every hard rule still holds.
-3. **Late RSVP:** lock everyone already seated, place only the new guests, and fall back to a full reshuffle (keeping manual pins) only if someone can't fit.
+3. **Late RSVP:** keep existing assignments, place only the new guests, and use a small repair that moves one or two existing guests if a newcomer is stuck.
+4. **Full fallback:** only if the repair cannot fit everyone, try a full reshuffle while preserving accepted/manual pins.
 
 ## 🏗️ Architecture
 ```mermaid
@@ -65,19 +65,20 @@ flowchart LR
   V[3D view] -->|GET /api/assignments| API
   API[Django JSON API] -->|plain dicts| S[solver/engine.py<br/>pure Python]
   API --> DB[(SQLite)]
+  H[solver/hall.py<br/>layout zones] --> API
 ```
 ```
-shaadi_seating/
+Shaadi-Seating-Solver/
 ├── config/        # settings, urls
-├── core/          # models, JSON API views, seed command
-├── solver/        # pure Python (no Django imports) + tests
+├── core/          # models, JSON API views, seed and audit commands
+├── solver/        # pure Python solver, hall layout logic and tests
 └── templates/     # booking.html, admin.html, view3d.html
 ```
 
 ## 🚀 Quick start
 ```bash
-git clone https://github.com/Swetasv-19/shaadi-seating-solver.git
-cd shaadi-seating-solver
+git clone https://github.com/Yazhne/Shaadi-Seating-Solver.git
+cd Shaadi-Seating-Solver
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed          # 40 tables, ~400 guests, two feuding uncles
@@ -89,13 +90,16 @@ python manage.py runserver
 | Admin | http://127.0.0.1:8000/admin-panel/ |
 | 3D view | http://127.0.0.1:8000/3d/ |
 
-**60-second demo:** open Admin → **Run Solver** → submit a late wheelchair family on the booking page → **Re-seat late RSVPs** → watch *Moves: 0* and the new orange dots in 3D.
+**60-second demo:** open Admin → **Generate seating** → submit a late wheelchair family on the booking page → **Seat new RSVPs** → watch the move count and the new orange dots in 3D.
 
 ## 🔌 API
 | Method | Endpoint | What it does |
 |---|---|---|
-| POST | `/api/rsvp/` | Submit a family RSVP (`is_late` supported) |
+| POST | `/api/rsvp/` | Submit a family RSVP; the server seats it immediately |
+| GET | `/api/families/` | List families for whole-family keep-away choices |
 | GET | `/api/party/<id>/` | Table assignment for a family |
+| POST | `/api/party/<id>/accept/` | Accept the proposed table and lock the family |
+| POST | `/api/party/<id>/next/` | Decline the current table and try the next fitting option |
 | GET / POST | `/api/tables/` | List or add tables |
 | GET / POST | `/api/constraints/` | List or add separate/together rules |
 | GET | `/api/assignments/` | Full seating state, stats, unseated guests |
@@ -107,8 +111,14 @@ python manage.py runserver
 python -m unittest solver.tests -v
 ```
 
+Run the end-to-end seating audit against a freshly seeded 400-guest hall:
+
+```bash
+python manage.py audit_seating
+```
+
 ## ☁️ AWS roadmap
-The solver is plain Python with dict in, dict out, so it moves to the cloud without a rewrite.
+The solver is plain Python with dict in, dict out, so it can move to the cloud without a rewrite.
 - **AWS Lambda:** wrap `solver.engine.solve` / `resolve` as the compute function.
 - **AWS Step Functions:** orchestrate *validate → solve → score check → notify*.
 - **AWS Amplify:** host the booking, admin and 3D frontends.

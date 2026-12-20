@@ -91,7 +91,10 @@ h1{font:400 clamp(28px,3vw,40px)/1.1 'Young Serif',serif;color:var(--night);marg
 .gr-main{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .nm{font-weight:700;font-size:15.5px}
 .tg{font-style:normal;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px}
-.tg.wc{background:#dcf4fc;color:#0c5f7a}.tg.gp{background:var(--tint);color:#7a5200}.tg.lt{background:#ffe6dc;color:#9a3b14}
+.tg.wc{background:#dcf4fc;color:#0c5f7a}.tg.gp{background:var(--tint);color:#7a5200}.tg.st{background:#efe6ff;color:#4b2f8a}
+.win{position:absolute;width:8px;border-radius:4px;background:#9fd0ff;box-shadow:0 0 12px #9fd0ff88}
+.cool{position:absolute;width:34px;height:46px;border-radius:8px;background:#3f79b8;display:grid;place-items:center;font-size:17px;color:#fff;box-shadow:0 0 16px #3f79b899}
+.tg.lt{background:#ffe6dc;color:#9a3b14}
 .gr-act{display:flex;gap:8px;margin-top:9px;align-items:center}
 select,.field{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;font-size:14px;max-width:100%;min-width:0}
 .gr-act select{flex:1}
@@ -138,7 +141,7 @@ select,.field{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px
   <section class="plan" aria-label="Floor plan">
    <div class="plan-top"><h2>Floor plan</h2><p>Click a table to see its guests. Drag a guest from the list onto a table to move and pin them.</p></div>
    <div class="canvas" id="canvas"><div class="floor" id="floor"></div><div class="empty-map" id="empty-map" hidden>No tables yet. Add one from the Setup tab.</div></div>
-   <div class="legend"><span><i style="background:var(--warm)"></i>Warm table</span><span><i style="background:var(--neutral)"></i>Neutral</span><span><i style="background:var(--cool)"></i>Draughty</span>
+   <div class="legend"><span><i style="background:var(--warm)"></i>Warm table</span><span><i style="background:var(--neutral)"></i>Neutral</span><span><i style="background:var(--cool)"></i>Cool (near windows and coolers)</span><span><i style="background:#9fd0ff;border-radius:2px"></i>Window</span><span><i style="background:#3f79b8;border-radius:3px"></i>Air cooler</span>
     <span><i style="background:var(--wc)"></i>Wheelchair user</span><span><i style="background:var(--gp)"></i>Grandparent</span><span><i style="background:var(--late)"></i>Late RSVP</span><span><i style="background:#fff1d6"></i>Seated guest</span><span><i class="ring"></i>Free seat</span></div>
   </section>
   <aside class="side">
@@ -147,10 +150,9 @@ select,.field{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px
    <div class="pane" id="pane-table" role="tabpanel"></div>
    <div class="pane" id="pane-wait" role="tabpanel" hidden></div>
    <div class="pane" id="pane-setup" role="tabpanel" hidden>
-    <div class="sect"><h3>Add a table</h3><p class="note">Pick a zone. Warm tables go to elders first.</p>
+    <div class="sect"><h3>Add a table</h3><p class="note">The zone (cool, neutral or warm) is set automatically from where the table sits, near the windows, coolers and door.</p>
      <div class="form">
       <div class="row"><input class="field" id="tn" placeholder="Table name" aria-label="Table name"><input class="field" id="tc" type="number" min="1" value="12" style="max-width:84px" aria-label="Seats"></div>
-      <div class="seg" role="radiogroup" aria-label="Zone"><label><input type="radio" name="tz" value="warm"><span>Warm</span></label><label><input type="radio" name="tz" value="neutral" checked><span>Neutral</span></label><label><input type="radio" name="tz" value="draughty"><span>Draughty</span></label></div>
       <label class="chk"><input type="checkbox" id="tw"> Wheelchair accessible</label>
       <button class="btn dark" id="add-t" type="button">Add table</button>
      </div></div>
@@ -169,9 +171,9 @@ select,.field{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const BOX=130,CELL=150,PAD=26,TOP=104,BOT=70,ZN={warm:'Warm zone',neutral:'Neutral zone',draughty:'Draughty zone'},ZV={warm:'var(--warm)',neutral:'var(--neutral)',draughty:'var(--cool)'};
+const BOX=130,CELL=150,PAD=58,TOP=104,BOT=70,ZN={warm:'Warm zone',neutral:'Neutral zone',draughty:'Cool zone'},ZV={warm:'var(--warm)',neutral:'var(--neutral)',draughty:'var(--cool)'};
 let S=null,sel=null,tab='table',busy=false,dragging=false,lastRaw='',lastMoves=null,warnOpen=false,pingId=null,dims={W:1,H:1},tTimer=null;
-async function api(u,b){const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function api(u,b){const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});if(!r.ok){let j={};try{j=await r.json()}catch(_){}const er=new Error(j.error||'HTTP '+r.status);er.status=r.status;throw er}return r.json()}
 function toast(m,err){const t=$('toast');t.textContent=m;t.className='show'+(err?' err':'');clearTimeout(tTimer);tTimer=setTimeout(()=>{t.className=''},err?5200:3400)}
 async function load(r){try{S=r||await api('/api/assignments/');lastRaw='';draw()}catch(e){toast('Could not load the seating plan. Check that the server is running.',true)}}
 
@@ -184,11 +186,11 @@ async function run(mode){if(busy)return;
   toast(mode==='late'?'New guests seated. '+r.moves+' existing guests moved.':'Seating generated. '+r.moves+' guests changed table.')}
  catch(e){toast('Seating failed. Try again.',true)}
  finally{bf.textContent=old[0];bl.textContent=old[1];bf.disabled=bl.disabled=false;busy=false}}
-async function mv(g,t,lock){if(!t||isNaN(t))return;if(lock===undefined)lock=true;
- try{const r=await api('/api/assignments/swap/',{guest_id:g,table_id:+t,locked:lock});S=r;lastRaw='';draw();
+async function mv(g,t,lock,force){if(!t||isNaN(t))return;if(lock===undefined)lock=true;
+ try{const r=await api('/api/assignments/swap/',{guest_id:g,table_id:+t,locked:lock,force:!!force});S=r;lastRaw='';draw();
   const tb=S.tables.find(x=>x.id===+t),gu=findGuest(g);if(lock&&tb&&gu)toast(gu.name+' moved to '+tb.name+' and pinned.');
   if(r.warnings&&r.warnings.some(w=>/over capacity/.test(w)))toast(r.warnings[0],true)}
- catch(e){toast('Could not move that guest.',true)}}
+ catch(e){if(e.status===409&&confirm(e.message+'\n\nMove anyway?'))return mv(g,t,lock,true);draw();toast(e.status===409?'Move cancelled.':'Could not move that guest.',true)}}
 function findGuest(id){for(const t of S.tables){const g=t.guests.find(x=>x.id===id);if(g)return g}return S.unseated.find(x=>x.id===id)}
 $('b-full').onclick=()=>run('full');$('b-late').onclick=()=>run('late');
 
@@ -205,6 +207,9 @@ function seatKinds(t){const cap=Math.max(1,parseInt(t.capacity)||1),a=[];t.guest
 function drawMap(){const T=S.tables,fl=$('floor');$('empty-map').hidden=!!T.length;if(!T.length){fl.innerHTML='';fl.style.height='0';$('canvas').style.height='auto';return}
  const mx=Math.max(...T.map(t=>t.x)),my=Math.max(...T.map(t=>t.y)),W=PAD*2+mx*CELL+BOX,H=TOP+my*CELL+BOX+BOT;dims={W,H};
  let h='<div class="stage" style="left:'+(W/2-190)+'px;top:20px;width:380px">Stage and mandap</div>';
+ const HF=S.hall||{windows:[],coolers:[]};
+ HF.windows.forEach(w=>{h+='<div class="win" title="Open window" style="left:'+(w[0]<0?8:W-16)+'px;top:'+(TOP+w[1]*CELL+BOX/2-34)+'px;height:68px"></div>'});
+ HF.coolers.forEach(c=>{h+='<div class="cool" title="Air cooler" style="left:'+(c[0]<0?18:W-52)+'px;top:'+(TOP+c[1]*CELL+BOX/2-23)+'px">❄</div>'});
  T.forEach(t=>{const k=seatKinds(t),n=k.a.length,dots=k.a.map((c,i)=>{const an=-Math.PI/2+i/n*2*Math.PI;return '<span class="'+c+'" style="left:'+(BOX/2+Math.cos(an)*55-5).toFixed(1)+'px;top:'+(BOX/2+Math.sin(an)*55-5).toFixed(1)+'px"></span>'}).join('');
   h+='<div class="tb '+esc(t.zone)+(t.id===sel?' sel':'')+(k.over?' over':'')+(t.id===pingId?' ping':'')+'" data-t="'+t.id+'" role="button" tabindex="0" aria-label="'+esc(t.name)+', '+t.used+' of '+t.capacity+' seats taken" style="left:'+(PAD+t.x*CELL)+'px;top:'+(TOP+t.y*CELL)+'px"><div class="dots">'+dots+'</div><div class="disc"><b>'+esc(t.name)+'</b><span>'+t.used+'/'+t.capacity+'</span></div>'+(t.wheelchair_friendly?'<span class="acc" title="Wheelchair accessible">♿</span>':'')+'</div>'});
  h+='<div class="door" style="left:'+(W/2-80)+'px;top:'+(H-48)+'px;width:160px">Entrance</div>';
@@ -212,7 +217,7 @@ function drawMap(){const T=S.tables,fl=$('floor');$('empty-map').hidden=!!T.leng
 function fit(){const c=$('canvas'),sc=Math.min(1,(c.clientWidth-20)/dims.W);$('floor').style.transform='scale('+sc+')';c.style.height=(dims.H*sc+20)+'px'}
 addEventListener('resize',()=>{if(S)fit()});
 
-const tagHtml=g=>[g.wheelchair&&'<i class="tg wc">Wheelchair</i>',g.grandparent&&'<i class="tg gp">Grandparent</i>',g.late&&'<i class="tg lt">Late RSVP</i>'].filter(Boolean).join('');
+const tagHtml=g=>[g.wheelchair&&'<i class="tg wc">Wheelchair</i>',g.grandparent&&'<i class="tg gp">Grandparent</i>',g.late&&'<i class="tg lt">Late RSVP</i>',g.seat&&'<i class="tg st">Seat '+g.seat+'</i>'].filter(Boolean).join('');
 function row(g,opts,pin){return '<div class="gr" draggable="true" data-g="'+g.id+'"><div class="gr-main"><span class="nm">'+esc(g.name)+'</span>'+tagHtml(g)+'</div><div class="gr-act"><select data-mv="'+g.id+'" aria-label="Move '+esc(g.name)+' to another table">'+opts+'</select>'+
  (pin?'<label class="pin" title="Pinned guests stay put when seating is regenerated"><input type="checkbox" data-pin="'+g.id+'"'+(g.locked?' checked':'')+'><span></span></label>':'')+'</div></div>'}
 function drawSide(){const opts='<option value="">Move to…</option>'+S.tables.map(x=>'<option value="'+x.id+'">'+esc(x.name)+' ('+x.used+'/'+x.capacity+')</option>').join('');
@@ -253,7 +258,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('results')
 /* ----- setup tab ----- */
 $('add-t').onclick=async()=>{if(!S)return;const n=S.tables.length,cap=parseInt($('tc').value);if(!(cap>=1)){toast('Seats must be at least 1.',true);return}
  const name=$('tn').value.trim()||'T'+(n+1);
- try{await api('/api/tables/',{name,capacity:cap,zone:document.querySelector('input[name=tz]:checked').value,wheelchair_friendly:$('tw').checked,x:n%8,y:Math.floor(n/8)});$('tn').value='';await load();toast(name+' added to the floor plan.')}
+ try{await api('/api/tables/',{name,capacity:cap,wheelchair_friendly:$('tw').checked,x:n%8,y:Math.floor(n/8)});$('tn').value='';await load();toast(name+' added to the floor plan.')}
  catch(e){toast('Could not add the table.',true)}};
 async function loadRules(){try{const r=await api('/api/constraints/'),c=r.constraints||[];
  $('rules').innerHTML=c.length?c.map(x=>'<div class="rule"><span>'+esc(x.a)+' and '+esc(x.b)+'</span><small>'+(x.type==='separate'?'Keep apart':'Sit together')+'</small></div>').join(''):'<p class="note">No rules yet.</p>'}catch(e){}}
