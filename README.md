@@ -126,8 +126,8 @@ The solver is plain Python with dict in, dict out, so it can move to the cloud w
 ## 👥 Team
 | Role | Who |
 |---|---|
-| Web and solver | Sweta, `<teammate>` |
-| Cloud and hosting | `<teammate>`, `<teammate>` |
+| Web and Backend | Sweta S V, Yazhne M N |
+| Cloud and hosting + Testing  | Zainul Abideen A, Rithik E |
 
 ## 📄 License
 MIT. See [LICENSE](LICENSE).
