@@ -137,8 +137,8 @@ Full setup: [docs/AWS_DEPLOYMENT.md](docs/AWS_DEPLOYMENT.md). AWS tests: `python
 ## 👥 Team
 | Role | Who |
 |---|---|
-| Web and solver | Sweta, Yazhne |
-| Cloud and hosting | Rithik, Zainul |
+| Web and Backend | Sweta S V, Yazhne M N |
+| Cloud and hosting + Testing  | Zainul Abideen A, Rithik E |
 
 
 ## 📄 License
