@@ -8,7 +8,6 @@ from solver.engine import solve, resolve
 def booking(r): return render(r, 'booking.html')
 def admin_page(r): return render(r, 'admin.html')
 def view3d(r): return render(r, 'view3d.html')
-def view3d(r): return render(r, 'view3d.html')
 def body(r): return json.loads(r.body or '{}')
 def gdict(g): return dict(id=g.id, party_id=g.party_id, name=g.name, age_group=g.age_group, is_grandparent=g.is_grandparent, needs_wheelchair=g.needs_wheelchair, is_late=g.party.is_late, rsvp=g.party.rsvp_time.timestamp())
 def tdict(t): return dict(id=t.id, name=t.name, capacity=t.capacity, zone=t.zone, wheelchair_friendly=t.wheelchair_friendly, x=t.x, y=t.y)
@@ -22,11 +21,19 @@ def rsvp(r):
         if g.get('avoid'):
             o = Guest.objects.filter(name__icontains=g['avoid']).exclude(party=p).first()
             if o: Constraint.objects.create(guest_a=gu, guest_b=o, type='separate')
+    # Seat the family right away so the booking page can show their table.
+    # Once anyone is seated we only add the newcomers ('late' mode), so nobody who already
+    # has a table number is moved. The very first run seats everyone from scratch.
+    try:
+        run_solver('late' if Assignment.objects.exists() else 'full')
+    except Exception:
+        pass  # never lose an RSVP because seating failed; the admin can still run the solver
     return JsonResponse({'party_id': p.id})
 
 def party(r, pid):
     a = Assignment.objects.filter(guest__party_id=pid).select_related('guest', 'table')
-    return JsonResponse({'seats': [{'guest': x.guest.name, 'table': x.table.name} for x in a]})
+    fam = Party.objects.filter(id=pid).values_list('name', flat=True).first() or ''
+    return JsonResponse({'family': fam, 'seats': [{'guest': x.guest.name, 'guest_id': x.guest_id, 'table': x.table.name, 'table_id': x.table_id} for x in a]})
 
 @csrf_exempt
 def tables(r):
@@ -60,9 +67,8 @@ def state(warn=None, moves=None):
 
 def assignments(r): return state()
 
-@csrf_exempt
-def solve_view(r):
-    mode = body(r).get('mode', 'full')
+def run_solver(mode):
+    """Run the solver and save the result. Returns (solver result, number of guests that moved)."""
     gs = [gdict(g) for g in Guest.objects.select_related('party')]; ts = [tdict(t) for t in Table.objects.all()]
     cs = [dict(a=c.guest_a_id, b=c.guest_b_id, type=c.type) for c in Constraint.objects.all()]
     old = {a.guest_id: a.table_id for a in Assignment.objects.all()}
@@ -72,6 +78,11 @@ def solve_view(r):
     Assignment.objects.filter(locked=False).delete()
     Assignment.objects.bulk_create([Assignment(guest_id=g, table_id=t) for g, t in plan.items() if g not in pinned])
     moves = sum(1 for g, t in plan.items() if g in old and old[g] != t)
+    return res, moves
+
+@csrf_exempt
+def solve_view(r):
+    res, moves = run_solver(body(r).get('mode', 'full'))
     return state(res['warnings'], moves)
 
 @csrf_exempt
