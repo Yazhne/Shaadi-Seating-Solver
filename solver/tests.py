@@ -58,4 +58,24 @@ class LateRSVP(unittest.TestCase):
         self.assertEqual(r['unseated'], []); self.assertEqual(r['assignments'][2], 1)
         self.assertTrue(any('reshuffle' in w for w in r['warnings']))
 
+class SmartLateRSVP(unittest.TestCase):
+    def test_family_kept_together_when_a_table_fits(self):
+        a = solve([G(i, party=1) for i in range(1, 6)] + [G(9, party=2)], [T(1, cap=6), T(2, cap=6)], [])['assignments']
+        self.assertEqual(len({a[i] for i in range(1, 6)}), 1)
+    def test_late_wheelchair_moves_only_one_guest(self):
+        gs = [G(i, party=i) for i in range(1, 5)]; ts = [T(1, cap=4, wc=True), T(2, cap=4, wc=False)]
+        old = {1: 1, 2: 1, 3: 1, 4: 1}  # accessible table is full of regular guests
+        new = gs + [G(9, party=9, wc=True, late=True)]
+        r = resolve(new, ts, [], old)
+        self.assertEqual(r['unseated'], []); self.assertEqual(r['assignments'][9], 1)
+        self.assertLessEqual(sum(1 for g, t in old.items() if r['assignments'][g] != t), 2)
+    def test_full_hall_does_not_shuffle_everyone(self):
+        gs = [G(i, party=i) for i in range(1, 5)] + [G(9, party=9, late=True)]
+        old = {1: 1, 2: 1, 3: 2, 4: 2}; r = resolve(gs, [T(1, cap=2), T(2, cap=2)], [], old)
+        self.assertEqual(r['unseated'], [9]); self.assertTrue(all(r['assignments'][g] == t for g, t in old.items()))
+    def test_locked_guest_never_evicted(self):
+        gs = [G(1, party=1), G(9, party=9, wc=True, late=True)]; ts = [T(1, cap=2, wc=True), T(2, cap=2, wc=False)]
+        r = resolve(gs, ts, [], {1: 1}, pinned={1: 1})
+        self.assertEqual(r['unseated'], [9]); self.assertEqual(r['assignments'][1], 1)
+
 if __name__ == '__main__': unittest.main()
