@@ -1,0 +1,31 @@
+<!doctype html><meta charset=utf-8><title>Shaadi 3D</title>
+<style>body{margin:0;overflow:hidden;background:#1a0f14;font-family:system-ui}#hud{position:fixed;left:16px;top:12px;color:#fff;text-shadow:0 1px 4px #000}#hud h2{margin:0 0 4px}</style>
+<div id=hud><h2>💍 Shaadi Seating · live</h2><div id=info>loading…</div><small>🟥 warm 🟩 neutral 🟦 draughty · 🟡 ring ♿ table · gold=grandparent · blue=wheelchair · orange=late<br>H hide · Space pause · R restart</small></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const S=4.5,Z={warm:0xd9534f,neutral:0x5b9a6b,draughty:0x4a6fa5};
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x1a0f14);sc.fog=new THREE.Fog(0x1a0f14,40,110);
+const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,200),ren=new THREE.WebGLRenderer({antialias:true});
+ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);
+sc.add(new THREE.AmbientLight(0xffffff,.65));const dl=new THREE.DirectionalLight(0xfff0d0,.8);dl.position.set(20,40,10);sc.add(dl);
+const fl=new THREE.Mesh(new THREE.PlaneGeometry(90,64),new THREE.MeshLambertMaterial({color:0x3a2430}));fl.rotation.x=-Math.PI/2;sc.add(fl);
+const st=new THREE.Mesh(new THREE.BoxGeometry(14,1,5),new THREE.MeshLambertMaterial({color:0xc9a227}));st.position.set(0,.5,-17);sc.add(st);
+let grp=new THREE.Group(),last='',T=0,paused=false;sc.add(grp);
+const M=c=>new THREE.MeshLambertMaterial({color:c});
+function build(d){sc.remove(grp);grp=new THREE.Group();sc.add(grp);
+ const cx=Math.max(...d.tables.map(t=>t.x))/2,cy=Math.max(...d.tables.map(t=>t.y))/2;
+ d.tables.forEach(t=>{const px=(t.x-cx)*S,pz=(t.y-cy)*S;
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,.9,24),M(Z[t.zone]||0x888888));m.position.set(px,.45,pz);grp.add(m);
+  if(t.wheelchair_friendly){const r=new THREE.Mesh(new THREE.TorusGeometry(1.45,.07,8,32),new THREE.MeshBasicMaterial({color:0xffd54a}));r.rotation.x=Math.PI/2;r.position.set(px,.95,pz);grp.add(r)}
+  t.guests.forEach((g,i)=>{const a=i/t.capacity*Math.PI*2,c=g.wheelchair?0x4fc3f7:g.grandparent?0xffd54a:g.late?0xff8a65:0xf5e6d3;
+   const s=new THREE.Mesh(new THREE.SphereGeometry(g.wheelchair?.4:.3,12,12),M(c));s.position.set(px+Math.cos(a)*1.85,.5,pz+Math.sin(a)*1.85);grp.add(s)})});
+ document.getElementById('info').textContent=`${d.stats.guests} guests · ${d.stats.guests-d.stats.unseated} seated · ${d.stats.unseated} unseated · ${d.stats.late} late`}
+async function refresh(){try{const t=await(await fetch('/api/assignments/')).text();if(t!==last){last=t;build(JSON.parse(t))}}catch(e){}}
+refresh();setInterval(refresh,3000);
+function loop(){requestAnimationFrame(loop);if(!paused)T+=.0006;
+ const e=.5-.5*Math.cos((T%1)*Math.PI*2),r=46-24*e,h=42-28*e,a=T*2.2*Math.PI;
+ cam.position.set(Math.cos(a)*r,h,Math.sin(a)*r);cam.lookAt(0,1,0);ren.render(sc,cam)}
+loop();
+addEventListener('keydown',k=>{if(k.key=='h')hud.style.display=hud.style.display=='none'?'':'none';if(k.key==' ')paused=!paused;if(k.key=='r')T=0});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+</script>

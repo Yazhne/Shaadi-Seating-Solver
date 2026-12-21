@@ -1,0 +1,32 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Shaadi RSVP</title>
+<style>
+body{font-family:system-ui;background:#fff7f0;color:#3b1d12;max-width:680px;margin:0 auto;padding:16px}
+h1{color:#9b1b30}.card{background:#fff;border-radius:12px;padding:14px;margin:10px 0;box-shadow:0 1px 6px #0002}
+input,select,button{padding:8px;margin:3px;border:1px solid #d9b8a8;border-radius:8px;font:inherit}
+button{background:#9b1b30;color:#fff;border:0;cursor:pointer}.g{border-bottom:1px dashed #e5cfc2;padding:6px 0}
+</style>
+<h1>💍 Shaadi RSVP</h1>
+<div id=lt class=card style="display:none;background:#ffe9b8">⏰ Main RSVP window is closed. You'll be marked as a late RSVP and seated as space allows.</div>
+<div id=f class=card>
+<input id=pn placeholder="Family name" style="width:92%">
+<label><input type=checkbox id=late> We're a late RSVP</label>
+<div id=gs></div>
+<button onclick=add()>+ Add guest</button> <button onclick=send()>Submit RSVP</button>
+</div>
+<div id=out class=card style="display:none"></div>
+<script>
+const $=i=>document.getElementById(i);
+function add(){const d=document.createElement('div');d.className='g';d.innerHTML=`<input class=n placeholder="Guest name"><select class=a><option>adult<option>child<option>senior</select><label><input type=checkbox class=gp>Grandparent</label> <label><input type=checkbox class=w>Wheelchair</label><input class=v placeholder="Keep away from (name)">`;$('gs').appendChild(d)}
+add();
+$('late').onchange=e=>$('lt').style.display=e.target.checked?'block':'none';
+async function send(){
+ const q=(d,s)=>d.querySelector(s);
+ const guests=[...document.querySelectorAll('.g')].map(d=>({name:q(d,'.n').value.trim(),age_group:q(d,'.a').value,is_grandparent:q(d,'.gp').checked,needs_wheelchair:q(d,'.w').checked,avoid:q(d,'.v').value.trim()})).filter(g=>g.name);
+ const name=$('pn').value.trim();
+ if(!name||!guests.length)return alert('Enter a family name and at least one guest');
+ const r=await(await fetch('/api/rsvp/',{method:'POST',body:JSON.stringify({name,is_late:$('late').checked,guests})})).json();
+ $('f').style.display='none';$('lt').style.display='none';$('out').style.display='block';poll(r.party_id)}
+async function poll(id){const r=await(await fetch('/api/party/'+id+'/')).json();
+ $('out').innerHTML=r.seats.length?'<h3>🎉 Your tables</h3>'+r.seats.map(s=>`${s.guest} → <b>${s.table}</b>`).join('<br>'):'<h3>✅ RSVP received</h3>We\'ll confirm your table soon.';
+ if(!r.seats.length)setTimeout(()=>poll(id),4000)}
+</script>

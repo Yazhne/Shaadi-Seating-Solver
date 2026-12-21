@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Shaadi Admin</title>
+<style>
+body{font-family:system-ui;margin:0;background:#f4f1ee;color:#222}
+header{background:#9b1b30;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,input,select{padding:6px;border-radius:7px;border:1px solid #ccc;font:inherit}
+button{background:#fff;color:#9b1b30;font-weight:600;cursor:pointer}
+main{display:flex;gap:12px;padding:12px;flex-wrap:wrap}
+#mapw{flex:3;min-width:340px;overflow:auto}#map{position:relative;width:840px;height:400px}
+.t{position:absolute;width:96px;height:68px;border-radius:10px;color:#fff;padding:5px;box-sizing:border-box;font-size:12px;cursor:pointer}
+.warm{background:#d9534f}.neutral{background:#5b9a6b}.draughty{background:#4a6fa5}
+#side{flex:1;min-width:290px;background:#fff;border-radius:10px;padding:10px;font-size:13px}
+#warn{color:#b35c00;padding:0 14px}.r{padding:2px 0}
+</style>
+<header><b>💍 Shaadi Admin</b><button onclick="run('full')">▶ Run Solver</button><button onclick="run('late')">⏰ Re-seat late RSVPs</button><a href=/view3d/ target=_blank style="color:#fff">🎥 3D view</a><a href=/3d/ target=_blank style="color:#fff">🎥 3D view</a><span id=stats></span></header>
+<div id=warn></div>
+<main><div id=mapw><div id=map></div><p>🟥 warm · 🟩 neutral · 🟦 draughty · yellow outline = ♿ accessible. Click a table. Drag a guest from the list onto any table to move + lock them.</p></div>
+<div id=side><div id=sel>Click a table</div><div id=un></div><hr>
+<b>Add table</b><br><input id=tn placeholder=Name size=6><input id=tc value=12 size=2><select id=tz><option>warm<option>neutral<option>draughty</select><label><input type=checkbox id=tw>♿</label><button onclick=addT()>Add</button>
+<br><b>Constraint</b><br><input id=ca placeholder="Guest A" size=10><input id=cb placeholder="Guest B" size=10><select id=ct><option>separate<option>together</select><button onclick=addC()>Add</button></div></main>
+<script>
+let S,sel=null;const $=i=>document.getElementById(i);
+const api=async(u,b)=>(await fetch(u,b?{method:'POST',body:JSON.stringify(b)}:{})).json();
+async function load(r){S=r||await api('/api/assignments/');draw()}
+async function run(m){$('stats').textContent='Solving…';load(await api('/api/solve/',{mode:m}))}
+function draw(){const s=S.stats;
+ $('stats').textContent=`Guests ${s.guests} · Late ${s.late} · Unseated ${s.unseated} · ♿ ${s.wheelchair}`+(S.moves!=null?` · Moves ${S.moves}`:'');
+ $('warn').innerHTML=S.warnings.slice(0,8).map(w=>'⚠ '+w).join('<br>')+(S.warnings.length>8?`<br>…+${S.warnings.length-8} more`:'');
+ $('map').innerHTML=S.tables.map(t=>`<div class="t ${t.zone}" style="left:${t.x*104}px;top:${t.y*76}px;${t.wheelchair_friendly?'outline:3px solid #ffd54a':''}" ondragover="event.preventDefault()" ondrop="mv(+event.dataTransfer.getData('g'),${t.id})" onclick="sel=${t.id};draw()"><b>${t.name}</b>${t.wheelchair_friendly?' ♿':''}<br>${t.used}/${t.capacity}</div>`).join('');
+ const opts='<option>move…</option>'+S.tables.map(x=>`<option value=${x.id}>${x.name}</option>`).join('');
+ const row=(g,l)=>`<div class=r draggable=true ondragstart="event.dataTransfer.setData('g',${g.id})">${g.wheelchair?'♿':''}${g.grandparent?'👵':''}${g.late?'⏰':''} ${g.name} <select onchange="mv(${g.id},this.value)">${opts}</select>${l?`<label><input type=checkbox ${g.locked?'checked':''} onchange="mv(${g.id},${sel},this.checked)">🔒</label>`:''}</div>`;
+ const t=S.tables.find(x=>x.id===sel);
+ $('sel').innerHTML=t?`<b>${t.name}</b> (${t.zone}) ${t.used}/${t.capacity}`+t.guests.map(g=>row(g,1)).join(''):'Click a table';
+ $('un').innerHTML=S.unseated.length?`<hr><b>Unseated (${S.unseated.length})</b>`+S.unseated.slice(0,30).map(g=>row(g,0)).join(''):''}
+async function mv(g,t,lock=true){if(isNaN(t))return;load(await api('/api/assignments/swap/',{guest_id:g,table_id:+t,locked:lock}))}
+async function addT(){const n=S.tables.length;await api('/api/tables/',{name:$('tn').value||'T'+(n+1),capacity:+$('tc').value,zone:$('tz').value,wheelchair_friendly:$('tw').checked,x:n%8,y:Math.floor(n/8)});load()}
+async function addC(){const r=await api('/api/constraints/',{a:$('ca').value,b:$('cb').value,type:$('ct').value});alert(r.error||'Constraint added — run solver again')}
+load();
+</script>
